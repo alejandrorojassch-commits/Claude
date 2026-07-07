@@ -4,6 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Dashboard OKR — Objetivos Estratégicos</title>
+<script id="embedded-data" type="application/json">null</script>
 <style>
     :root {
       --surface-1: #fcfcfb;
@@ -110,6 +111,33 @@
     button { font-family: inherit; cursor: pointer; }
     .btn { border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary); border-radius: 8px; padding: 7px 14px; font-size: 13px; font-weight: 500; }
     .btn:hover { background: var(--gridline); }
+    .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .btn-primary:hover { background: var(--accent-dark); border-color: var(--accent-dark); }
+
+    /* password gate */
+    #password-gate { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; }
+    #password-gate[hidden] { display: none; }
+    .pw-card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 14px; padding: 40px 32px; text-align: center; max-width: 340px; width: 100%; }
+    .pw-icon { font-size: 30px; margin-bottom: 10px; }
+    .pw-title { font-size: 17px; margin: 0 0 6px; }
+    .pw-sub { font-size: 13px; color: var(--text-secondary); margin: 0 0 20px; }
+    #password-form { display: flex; flex-direction: column; gap: 10px; }
+    #password-input { border: 1px solid var(--border); background: var(--page); color: var(--text-primary); border-radius: 8px; padding: 9px 12px; font-size: 14px; text-align: center; }
+    .pw-error { margin-top: 12px; font-size: 12.5px; color: #d03b3b; }
+    .pw-error[hidden] { display: none; }
+
+    .role-badge { font-size: 10.5px; text-transform: uppercase; letter-spacing: .03em; font-weight: 700; color: var(--accent); border: 1px solid var(--accent); border-radius: 999px; padding: 3px 9px; }
+    .file-meta-caption { font-size: 12px; color: var(--text-muted); margin: -12px 0 20px; }
+
+    select#filter-responsable { border: 1px solid var(--border); background: var(--page); color: var(--text-primary); border-radius: 8px; padding: 6px 8px; font-size: 12px; max-width: 200px; }
+
+    .card-wide { margin-bottom: 24px; }
+
+    #no-data-user[hidden] { display: none; }
+    .empty-state { border: 1px dashed var(--baseline); border-radius: 14px; background: var(--surface-1); padding: 56px 24px; text-align: center; }
+    .empty-state .dz-icon { font-size: 34px; margin-bottom: 10px; }
+    .empty-state .dz-title { font-size: 16px; font-weight: 600; margin-bottom: 4px; }
+    .empty-state .dz-sub { color: var(--text-secondary); font-size: 13px; }
 
     /* upload screen */
     #upload-screen[hidden] { display: none; }
@@ -217,17 +245,34 @@
 </style>
 </head>
 <body>
-<div class="app">
+
+<section id="password-gate">
+  <div class="pw-card">
+    <div class="pw-icon">🔒</div>
+    <h1 class="pw-title">Dashboard de Objetivos Estratégicos y KR</h1>
+    <p class="pw-sub">Ingresa la clave de acceso para continuar.</p>
+    <form id="password-form">
+      <input type="password" id="password-input" placeholder="Clave de acceso" autocomplete="current-password" required />
+      <button type="submit" class="btn btn-primary">Entrar</button>
+    </form>
+    <div id="password-error" class="pw-error" hidden></div>
+  </div>
+</section>
+
+<div class="app" id="app-shell" hidden>
   <header class="top">
     <div>
       <h1>Dashboard de Objetivos Estratégicos y KR</h1>
       <div class="subtitle" id="org-mission" hidden></div>
     </div>
     <div class="file-meta">
+      <span class="role-badge" id="role-badge"></span>
       <span id="file-name"></span>
       <button type="button" class="btn" id="change-file-btn" hidden>Cambiar archivo</button>
+      <button type="button" class="btn btn-primary" id="publish-btn" hidden>Descargar dashboard para el equipo</button>
     </div>
   </header>
+  <div class="file-meta-caption" id="file-meta-caption"></div>
 
   <section id="upload-screen">
     <div id="dropzone" tabindex="0" role="button" aria-label="Subir archivo Excel">
@@ -237,7 +282,15 @@
       <input type="file" id="file-input" accept=".xlsx,.xls" hidden />
     </div>
     <div id="upload-error" hidden></div>
-    <div class="privacy-note">El archivo se procesa localmente en tu navegador — no se envía a ningún servidor.</div>
+    <div class="privacy-note">El archivo se procesa localmente en tu navegador — no se envía a ningún servidor. Cuando termines, usa "Descargar dashboard para el equipo" para generar el archivo que verán los demás.</div>
+  </section>
+
+  <section id="no-data-user" hidden>
+    <div class="empty-state">
+      <div class="dz-icon">📭</div>
+      <div class="dz-title">Aún no hay un dashboard publicado</div>
+      <div class="dz-sub">Pide al administrador que suba el archivo Excel y comparta el dashboard generado.</div>
+    </div>
   </section>
 
   <section id="dashboard" hidden>
@@ -253,6 +306,10 @@
         <span class="filter-label">Avance</span>
         <div id="filter-estado"></div>
       </div>
+      <div class="filter-group">
+        <span class="filter-label">Responsable</span>
+        <select id="filter-responsable"></select>
+      </div>
       <label class="check-label"><input type="checkbox" id="only-bajada" /> Solo bajada a colegios</label>
       <button type="button" class="btn" id="clear-filters">Limpiar filtros</button>
     </div>
@@ -267,6 +324,11 @@
         <div id="chart-status"></div>
         <div id="chart-status-legend"></div>
       </div>
+    </div>
+
+    <div class="card card-wide">
+      <h2>Avance promedio por responsable</h2>
+      <div id="chart-responsables"></div>
     </div>
 
     <div id="objective-cards"></div>
@@ -358,6 +420,57 @@ if(xr(e,"index.xml"))throw new Error("Unsupported NUMBERS 09 file");throw new Er
   function parseBajada(v) {
     var s = normHeader(v);
     return s === 'X' || s === 'SI' || s === 'YES';
+  }
+
+  /* ---------- responsable splitting (a KR can have several people/sites) ---------- */
+
+  function splitResponsables(raw) {
+    if (!raw) return [];
+    var s = String(raw)
+      .replace(/\bcon apoyo de\b/gi, ',')
+      .replace(/\bcon apoyo\b/gi, ',')
+      .replace(/\by\b/gi, ',')
+      .replace(/\+/g, ',')
+      .replace(/\s-\s/g, ',')
+      .replace(/\//g, ',')
+      .replace(/\?/g, ',');
+    return s.split(',')
+      .map(function (p) { return cleanStr(p).replace(/[.]+$/, '').trim(); })
+      .filter(function (p) { return p !== ''; });
+  }
+
+  function respKey(name) {
+    return stripAccents(String(name).toLowerCase()).replace(/[^a-z0-9]/g, '');
+  }
+
+  function buildResponsableIndex(objectives) {
+    var freq = {};
+    objectives.forEach(function (o) {
+      o.krs.forEach(function (k) {
+        var tokens = splitResponsables(k.responsable);
+        var keys = [];
+        tokens.forEach(function (tok) {
+          var key = respKey(tok);
+          if (!key) return;
+          if (keys.indexOf(key) === -1) keys.push(key);
+          if (!freq[key]) freq[key] = {};
+          freq[key][tok] = (freq[key][tok] || 0) + 1;
+        });
+        k.responsables = keys;
+      });
+    });
+    var labels = {};
+    var list = [];
+    Object.keys(freq).forEach(function (key) {
+      var best = null, bestCount = -1;
+      Object.keys(freq[key]).forEach(function (raw) {
+        if (freq[key][raw] > bestCount) { bestCount = freq[key][raw]; best = raw; }
+      });
+      labels[key] = best;
+      list.push({ key: key, label: best });
+    });
+    list.sort(function (a, b) { return a.label.localeCompare(b.label, 'es'); });
+    return { labels: labels, list: list };
   }
 
   function findHeaderRow(rows) {
@@ -468,7 +581,9 @@ if(xr(e,"index.xml"))throw new Error("Unsupported NUMBERS 09 file");throw new Er
       throw new Error('No se encontraron Resultados Clave (KR). Verifica que existan hojas llamadas "Objetivo 1", "Objetivo 2", etc., cada una con una columna de encabezado "RESULTADO CLAVE".');
     }
 
-    return { objectives: objectives, orgTitle: orgTitle, orgMission: orgMission };
+    var respIndex = buildResponsableIndex(objectives);
+
+    return { objectives: objectives, orgTitle: orgTitle, orgMission: orgMission, responsables: respIndex.list, respLabels: respIndex.labels };
   }
 
   /* ---------- status buckets ---------- */
@@ -499,13 +614,15 @@ if(xr(e,"index.xml"))throw new Error("Unsupported NUMBERS 09 file");throw new Er
   /* ---------- state ---------- */
 
   var DATA = null;
-  var filters = { q: '', objetivos: new Set(), buckets: new Set(), onlyBajada: false };
+  var ROLE = null; // 'admin' | 'user'
+  var filters = { q: '', objetivos: new Set(), buckets: new Set(), onlyBajada: false, responsable: '' };
 
   function krMatches(kr) {
     if (filters.onlyBajada && !kr.bajada) return false;
     if (filters.objetivos.size && !filters.objetivos.has(kr.objetivoNum)) return false;
     var b = bucketOf(kr.avance);
     if (filters.buckets.size && !filters.buckets.has(b)) return false;
+    if (filters.responsable && (kr.responsables || []).indexOf(filters.responsable) === -1) return false;
     if (filters.q) {
       var hay = stripAccents((kr.text + ' ' + kr.responsable + ' ' + kr.comentarios + ' ' + kr.id + ' ' + kr.area).toLowerCase());
       var needle = stripAccents(filters.q.toLowerCase());
@@ -556,6 +673,44 @@ if(xr(e,"index.xml"))throw new Error("Unsupported NUMBERS 09 file");throw new Er
       var pct = r.avg == null ? null : Math.round(r.avg * 100);
       return '<div class="bar-row" title="' + esc(r.o.id + (r.o.title ? ': ' + r.o.title : '')) + '">' +
         '<div class="bar-label"><span class="bar-label-id">' + esc(r.o.id) + '</span><span class="bar-sub">' + r.reportedN + '/' + r.n + ' KR con dato</span></div>' +
+        '<div class="bar-track"><div class="bar-fill' + (pct == null ? ' bar-empty' : '') + '" style="width:' + (pct || 0) + '%"></div></div>' +
+        '<div class="bar-value">' + (pct == null ? 'Sin datos' : pct + '%') + '</div>' +
+        '</div>';
+    }).join('');
+  }
+
+  function renderResponsableBar(list) {
+    var allKrs = list.reduce(function (a, o) { return a.concat(o.filteredKrs); }, []);
+    var byKey = {};
+    allKrs.forEach(function (k) {
+      (k.responsables || []).forEach(function (key) {
+        if (!byKey[key]) byKey[key] = [];
+        byKey[key].push(k);
+      });
+    });
+    var rows = Object.keys(byKey).map(function (key) {
+      var krs = byKey[key];
+      var avg = avgOf(krs);
+      return {
+        key: key,
+        label: (DATA.respLabels && DATA.respLabels[key]) || key,
+        avg: avg,
+        n: krs.length,
+        reportedN: krs.filter(function (k) { return k.avance != null; }).length
+      };
+    });
+    rows.sort(function (a, b) {
+      if (a.avg == null && b.avg == null) return a.label.localeCompare(b.label, 'es');
+      if (a.avg == null) return 1;
+      if (b.avg == null) return -1;
+      return b.avg - a.avg;
+    });
+    var el = document.getElementById('chart-responsables');
+    if (!rows.length) { el.innerHTML = '<div class="empty-note">Sin datos de responsables para los filtros actuales.</div>'; return; }
+    el.innerHTML = rows.map(function (r) {
+      var pct = r.avg == null ? null : Math.round(r.avg * 100);
+      return '<div class="bar-row" title="' + esc(r.label) + '">' +
+        '<div class="bar-label"><span class="bar-label-id">' + esc(r.label) + '</span><span class="bar-sub">' + r.reportedN + '/' + r.n + ' KR con dato</span></div>' +
         '<div class="bar-track"><div class="bar-fill' + (pct == null ? ' bar-empty' : '') + '" style="width:' + (pct || 0) + '%"></div></div>' +
         '<div class="bar-value">' + (pct == null ? 'Sin datos' : pct + '%') + '</div>' +
         '</div>';
@@ -631,6 +786,7 @@ if(xr(e,"index.xml"))throw new Error("Unsupported NUMBERS 09 file");throw new Er
     });
     renderKPIs(list);
     renderObjectiveBar(list);
+    renderResponsableBar(list);
     renderStatusBar(list);
     renderCards(list);
   }
@@ -661,12 +817,20 @@ if(xr(e,"index.xml"))throw new Error("Unsupported NUMBERS 09 file");throw new Er
         renderAll();
       });
     });
+
+    var respSelect = document.getElementById('filter-responsable');
+    respSelect.innerHTML = '<option value="">Todos los responsables</option>' + (DATA.responsables || []).map(function (r) {
+      return '<option value="' + esc(r.key) + '">' + esc(r.label) + '</option>';
+    }).join('');
+    respSelect.value = filters.responsable || '';
   }
 
   function clearFilters() {
-    filters = { q: '', objetivos: new Set(), buckets: new Set(), onlyBajada: false };
+    filters = { q: '', objetivos: new Set(), buckets: new Set(), onlyBajada: false, responsable: '' };
     document.getElementById('search').value = '';
     document.getElementById('only-bajada').checked = false;
+    var respSelect = document.getElementById('filter-responsable');
+    if (respSelect) respSelect.value = '';
     Array.prototype.forEach.call(document.querySelectorAll('.chip'), function (c) { c.classList.remove('chip-active'); });
     renderAll();
   }
@@ -685,12 +849,43 @@ if(xr(e,"index.xml"))throw new Error("Unsupported NUMBERS 09 file");throw new Er
   }
   function showDashboard() {
     document.getElementById('upload-screen').hidden = true;
+    document.getElementById('no-data-user').hidden = true;
     document.getElementById('dashboard').hidden = false;
-    document.getElementById('change-file-btn').hidden = false;
+    document.getElementById('change-file-btn').hidden = ROLE !== 'admin';
+    document.getElementById('publish-btn').hidden = ROLE !== 'admin';
   }
   function showUpload() {
     document.getElementById('upload-screen').hidden = false;
+    document.getElementById('no-data-user').hidden = true;
     document.getElementById('dashboard').hidden = true;
+  }
+  function showNoDataForUser() {
+    document.getElementById('upload-screen').hidden = true;
+    document.getElementById('dashboard').hidden = true;
+    document.getElementById('no-data-user').hidden = false;
+  }
+
+  function onDataReady() {
+    document.getElementById('file-name').textContent = DATA.sourceFileName || '';
+    var caption = document.getElementById('file-meta-caption');
+    if (DATA.sourceFileName || DATA.generatedAt) {
+      var bits = [];
+      if (DATA.sourceFileName) bits.push('Datos de "' + DATA.sourceFileName + '"');
+      if (DATA.generatedAt) bits.push('publicado ' + new Date(DATA.generatedAt).toLocaleDateString('es-CL'));
+      caption.textContent = bits.join(' · ');
+    } else {
+      caption.textContent = '';
+    }
+    var headerNote = document.getElementById('org-mission');
+    if (DATA.orgMission) {
+      headerNote.textContent = DATA.orgMission;
+      headerNote.hidden = false;
+    } else {
+      headerNote.hidden = true;
+    }
+    showDashboard();
+    renderFilterControls();
+    renderAll();
   }
 
   function handleFile(file) {
@@ -701,17 +896,9 @@ if(xr(e,"index.xml"))throw new Error("Unsupported NUMBERS 09 file");throw new Er
         var data = new Uint8Array(e.target.result);
         var wb = XLSX.read(data, { type: 'array', cellDates: true });
         DATA = parseWorkbook(wb);
-        document.getElementById('file-name').textContent = file.name;
-        var headerNote = document.getElementById('org-mission');
-        if (DATA.orgMission) {
-          headerNote.textContent = DATA.orgMission;
-          headerNote.hidden = false;
-        } else {
-          headerNote.hidden = true;
-        }
-        showDashboard();
-        renderFilterControls();
-        renderAll();
+        DATA.sourceFileName = file.name;
+        DATA.generatedAt = new Date().toISOString();
+        onDataReady();
       } catch (err) {
         console.error(err);
         showError(err && err.message ? err.message : 'No se pudo leer el archivo. Verifica que sea un Excel válido.');
@@ -719,6 +906,115 @@ if(xr(e,"index.xml"))throw new Error("Unsupported NUMBERS 09 file");throw new Er
     };
     reader.onerror = function () { showError('No se pudo leer el archivo.'); };
     reader.readAsArrayBuffer(file);
+  }
+
+  /* ---------- access gate (client-side only — see note below) ---------- */
+  // This is a soft access gate, not real authentication: the page ships as a
+  // single static HTML file with no server to validate against, so the check
+  // below (a SHA-256 comparison, so at least the password isn't sitting in
+  // plaintext in "view source") only keeps out casual/accidental access. It
+  // does not protect sensitive data from a determined viewer of the page source.
+  var ADMIN_HASH = '5acbadce20ca1741f31d938bd60d4c7078272e21a6a493b7d6e14bf49136bece';
+  var USER_HASH = 'ec5d9ac675970b7156f4104e1de253fd610eb7bffb3d7a95ac14267fa328217c';
+  var SESSION_KEY = 'okr_dashboard_role';
+
+  function sha256Hex(text) {
+    var enc = new TextEncoder().encode(text);
+    return crypto.subtle.digest('SHA-256', enc).then(function (buf) {
+      var bytes = Array.from(new Uint8Array(buf));
+      return bytes.map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+    });
+  }
+
+  function getEmbeddedData() {
+    var el = document.getElementById('embedded-data');
+    if (!el) return null;
+    var txt = (el.textContent || '').trim();
+    if (!txt || txt === 'null') return null;
+    try { return JSON.parse(txt); } catch (e) { return null; }
+  }
+
+  function afterLogin() {
+    document.getElementById('password-gate').hidden = true;
+    document.getElementById('app-shell').hidden = false;
+    document.getElementById('role-badge').textContent = ROLE === 'admin' ? 'Administrador' : 'Usuario';
+
+    var embedded = getEmbeddedData();
+    if (embedded) {
+      DATA = embedded;
+      onDataReady();
+    } else if (ROLE === 'admin') {
+      showUpload();
+    } else {
+      showNoDataForUser();
+    }
+  }
+
+  function tryLogin(password) {
+    var errEl = document.getElementById('password-error');
+    errEl.hidden = true;
+    sha256Hex(password).then(function (hash) {
+      if (hash === ADMIN_HASH) {
+        ROLE = 'admin';
+      } else if (hash === USER_HASH) {
+        ROLE = 'user';
+      } else {
+        errEl.textContent = 'Clave incorrecta.';
+        errEl.hidden = false;
+        return;
+      }
+      try { sessionStorage.setItem(SESSION_KEY, ROLE); } catch (e) { /* ignore (private mode, etc.) */ }
+      afterLogin();
+    }).catch(function () {
+      errEl.textContent = 'No se pudo verificar la clave en este navegador.';
+      errEl.hidden = false;
+    });
+  }
+
+  /* ---------- publish (bake current data into a shareable, self-contained copy) ---------- */
+
+  function publishDashboard() {
+    if (!DATA) return;
+    var clone = document.documentElement.cloneNode(true);
+    var q = function (sel) { return clone.querySelector(sel); };
+
+    q('#password-gate').hidden = false;
+    var pwInput = q('#password-input'); if (pwInput) pwInput.value = '';
+    var pwErr = q('#password-error'); if (pwErr) { pwErr.hidden = true; pwErr.textContent = ''; }
+
+    q('#app-shell').hidden = true;
+    q('#role-badge').textContent = '';
+    q('#upload-screen').hidden = false;
+    q('#dashboard').hidden = true;
+    q('#no-data-user').hidden = true;
+    var upErr = q('#upload-error'); if (upErr) { upErr.hidden = true; upErr.textContent = ''; }
+    q('#file-name').textContent = '';
+    q('#file-meta-caption').textContent = '';
+    q('#change-file-btn').hidden = true;
+    q('#publish-btn').hidden = true;
+    var mission = q('#org-mission'); if (mission) { mission.hidden = true; mission.textContent = ''; }
+
+    ['kpi-row', 'chart-objectives', 'chart-responsables', 'chart-status', 'chart-status-legend', 'objective-cards', 'filter-objetivos', 'filter-estado'].forEach(function (id) {
+      var el = q('#' + id);
+      if (el) el.innerHTML = '';
+    });
+    var search = q('#search'); if (search) search.value = '';
+    var bajada = q('#only-bajada'); if (bajada) bajada.checked = false;
+    var respSelect = q('#filter-responsable'); if (respSelect) respSelect.innerHTML = '<option value="">Todos los responsables</option>';
+
+    q('#embedded-data').textContent = JSON.stringify(DATA);
+
+    var html = '<!doctype html>\n' + clone.outerHTML;
+    var blob = new Blob([html], { type: 'text/html' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    var stamp = new Date().toISOString().slice(0, 10);
+    a.href = url;
+    a.download = 'dashboard-okr-equipo-' + stamp + '.html';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
   }
 
   function init() {
@@ -743,9 +1039,9 @@ if(xr(e,"index.xml"))throw new Error("Unsupported NUMBERS 09 file");throw new Er
 
     document.getElementById('change-file-btn').addEventListener('click', function () {
       fileInput.value = '';
-      document.getElementById('change-file-btn').hidden = true;
       showUpload();
     });
+    document.getElementById('publish-btn').addEventListener('click', publishDashboard);
 
     document.getElementById('search').addEventListener('input', function (e) {
       filters.q = e.target.value;
@@ -755,7 +1051,24 @@ if(xr(e,"index.xml"))throw new Error("Unsupported NUMBERS 09 file");throw new Er
       filters.onlyBajada = e.target.checked;
       renderAll();
     });
+    document.getElementById('filter-responsable').addEventListener('change', function (e) {
+      filters.responsable = e.target.value;
+      renderAll();
+    });
     document.getElementById('clear-filters').addEventListener('click', clearFilters);
+
+    var pwForm = document.getElementById('password-form');
+    pwForm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      tryLogin(document.getElementById('password-input').value);
+    });
+
+    var savedRole = null;
+    try { savedRole = sessionStorage.getItem(SESSION_KEY); } catch (e) { /* ignore */ }
+    if (savedRole === 'admin' || savedRole === 'user') {
+      ROLE = savedRole;
+      afterLogin();
+    }
   }
 
   document.addEventListener('DOMContentLoaded', init);
