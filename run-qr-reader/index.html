@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Lector de RUN por QR</title>
+<style>
+  :root {
+    --bg: #f7f7f5;
+    --surface: #ffffff;
+    --text: #16160f;
+    --muted: #6b6a62;
+    --border: #dedcd3;
+    --accent: #2a6ed6;
+    --ok-bg: #e7f5e9;
+    --ok-text: #1c6b2c;
+    --err-bg: #fbe9e7;
+    --err-text: #a3351a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121212;
+      --surface: #1c1c1a;
+      --text: #f2f2ee;
+      --muted: #a6a49b;
+      --border: #37362f;
+      --accent: #6ea8ff;
+      --ok-bg: #143820;
+      --ok-text: #7fe0a0;
+      --err-bg: #3a1c16;
+      --err-text: #ff9a80;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    justify-content: center;
+    padding: 24px 16px 64px;
+  }
+  main { width: 100%; max-width: 480px; }
+  h1 { font-size: 1.3rem; margin: 0 0 4px; }
+  p.lead { color: var(--muted); margin: 0 0 20px; font-size: 0.92rem; }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    margin-bottom: 16px;
+  }
+  .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+  .tab-btn {
+    flex: 1;
+    padding: 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    font-size: 0.9rem;
+    cursor: pointer;
+  }
+  .tab-btn[aria-selected="true"] {
+    border-color: var(--accent);
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .panel { display: none; }
+  .panel.active { display: block; }
+  video, canvas.preview {
+    width: 100%;
+    border-radius: 8px;
+    background: #000;
+    display: block;
+  }
+  #video-wrap { position: relative; }
+  .scan-frame {
+    position: absolute;
+    inset: 15%;
+    border: 2px solid rgba(255,255,255,0.85);
+    border-radius: 12px;
+    pointer-events: none;
+    box-shadow: 0 0 0 999px rgba(0,0,0,0.25);
+  }
+  button.primary {
+    width: 100%;
+    padding: 12px;
+    border-radius: 8px;
+    border: none;
+    background: var(--accent);
+    color: #fff;
+    font-size: 0.95rem;
+    cursor: pointer;
+    margin-top: 10px;
+  }
+  button.primary:disabled { opacity: 0.5; cursor: default; }
+  input[type="file"] { display: block; width: 100%; margin-bottom: 4px; }
+  textarea {
+    width: 100%;
+    min-height: 90px;
+    resize: vertical;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: ui-monospace, monospace;
+    font-size: 0.85rem;
+  }
+  .result { margin-top: 4px; }
+  .run-value {
+    font-size: 1.8rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    padding: 12px 14px;
+    border-radius: 10px;
+    background: var(--ok-bg);
+    color: var(--ok-text);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .run-value button {
+    border: none;
+    background: transparent;
+    color: inherit;
+    font-size: 0.85rem;
+    cursor: pointer;
+    text-decoration: underline;
+  }
+  .status { font-size: 0.88rem; margin-top: 8px; }
+  .status.error { color: var(--err-text); }
+  .status.muted { color: var(--muted); }
+  .raw-box {
+    margin-top: 10px;
+    font-family: ui-monospace, monospace;
+    font-size: 0.8rem;
+    color: var(--muted);
+    word-break: break-all;
+    border-top: 1px solid var(--border);
+    padding-top: 8px;
+  }
+  .candidates { margin-top: 8px; font-size: 0.85rem; }
+  .candidates button {
+    display: inline-block;
+    margin: 2px 4px 0 0;
+    padding: 4px 8px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    cursor: pointer;
+    font-family: ui-monospace, monospace;
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Lector de RUN chileno por código QR</h1>
+  <p class="lead">
+    Escanea el QR de una cédula u otro documento chileno (con la cámara,
+    subiendo una foto, o pegando el texto ya decodificado) y obtén el RUN
+    validado como texto.
+  </p>
+
+  <div class="card">
+    <div class="tabs" role="tablist">
+      <button class="tab-btn" id="tab-btn-camera" role="tab" aria-selected="true">Cámara</button>
+      <button class="tab-btn" id="tab-btn-image" role="tab" aria-selected="false">Imagen</button>
+      <button class="tab-btn" id="tab-btn-text" role="tab" aria-selected="false">Texto QR</button>
+    </div>
+
+    <section class="panel active" id="panel-camera">
+      <div id="video-wrap">
+        <video id="video" playsinline muted></video>
+        <div class="scan-frame"></div>
+      </div>
+      <button class="primary" id="camera-toggle">Iniciar cámara</button>
+      <p class="status muted" id="camera-status"></p>
+    </section>
+
+    <section class="panel" id="panel-image">
+      <input type="file" id="file-input" accept="image/*" capture="environment" />
+      <canvas class="preview" id="image-preview" style="display:none"></canvas>
+      <p class="status muted" id="image-status">Selecciona una imagen que contenga el código QR.</p>
+    </section>
+
+    <section class="panel" id="panel-text">
+      <textarea id="text-input" placeholder="Pega aquí el contenido ya decodificado del QR..."></textarea>
+      <button class="primary" id="text-submit">Extraer RUN</button>
+    </section>
+  </div>
+
+  <div class="card result" id="result-card" style="display:none">
+    <div class="run-value" id="run-value">
+      <span id="run-text"></span>
+      <button id="copy-btn" type="button">Copiar</button>
+    </div>
+    <div class="candidates" id="candidates" style="display:none"></div>
+    <div class="raw-box" id="raw-box"></div>
+  </div>
+</main>
+
+<script src="vendor/jsQR.js"></script>
+<script src="run.js"></script>
+<script>
+(function () {
+  const video = document.getElementById("video");
+  const cameraToggle = document.getElementById("camera-toggle");
+  const cameraStatus = document.getElementById("camera-status");
+  const fileInput = document.getElementById("file-input");
+  const imageStatus = document.getElementById("image-status");
+  const imagePreview = document.getElementById("image-preview");
+  const textInput = document.getElementById("text-input");
+  const textSubmit = document.getElementById("text-submit");
+
+  const resultCard = document.getElementById("result-card");
+  const runValueEl = document.getElementById("run-value");
+  const runTextEl = document.getElementById("run-text");
+  const copyBtn = document.getElementById("copy-btn");
+  const candidatesEl = document.getElementById("candidates");
+  const rawBox = document.getElementById("raw-box");
+
+  const tabs = ["camera", "image", "text"];
+  tabs.forEach((name) => {
+    document.getElementById(`tab-btn-${name}`).addEventListener("click", () => switchTab(name));
+  });
+
+  function switchTab(active) {
+    tabs.forEach((name) => {
+      document.getElementById(`tab-btn-${name}`).setAttribute("aria-selected", String(name === active));
+      document.getElementById(`panel-${name}`).classList.toggle("active", name === active);
+    });
+    if (active !== "camera") stopCamera();
+  }
+
+  // ---- Resultado ----
+  function showResult(decodedText) {
+    const { run, candidates, raw } = extractRun(decodedText);
+    resultCard.style.display = "block";
+    rawBox.textContent = `Contenido del QR: ${raw}`;
+
+    if (run) {
+      runValueEl.style.background = "var(--ok-bg)";
+      runValueEl.style.color = "var(--ok-text)";
+      runTextEl.textContent = run;
+      copyBtn.style.display = "inline";
+    } else {
+      runValueEl.style.background = "var(--err-bg)";
+      runValueEl.style.color = "var(--err-text)";
+      runTextEl.textContent = "No se encontró un RUN válido";
+      copyBtn.style.display = "none";
+    }
+
+    if (candidates.length > 1) {
+      candidatesEl.style.display = "block";
+      candidatesEl.innerHTML =
+        "Otros RUN detectados: " +
+        candidates
+          .map((c) => `<button type="button" data-run="${c}">${c}</button>`)
+          .join("");
+      candidatesEl.querySelectorAll("button").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          runTextEl.textContent = btn.dataset.run;
+          runValueEl.style.background = "var(--ok-bg)";
+          runValueEl.style.color = "var(--ok-text)";
+          copyBtn.style.display = "inline";
+        });
+      });
+    } else {
+      candidatesEl.style.display = "none";
+      candidatesEl.innerHTML = "";
+    }
+  }
+
+  copyBtn.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(runTextEl.textContent);
+      copyBtn.textContent = "¡Copiado!";
+      setTimeout(() => (copyBtn.textContent = "Copiar"), 1200);
+    } catch {
+      /* clipboard no disponible; el usuario puede seleccionar el texto manualmente */
+    }
+  });
+
+  // ---- Texto pegado manualmente ----
+  textSubmit.addEventListener("click", () => {
+    if (textInput.value.trim()) showResult(textInput.value);
+  });
+
+  // ---- Imagen subida ----
+  fileInput.addEventListener("change", () => {
+    const file = fileInput.files && fileInput.files[0];
+    if (!file) return;
+    const img = new Image();
+    img.onload = () => {
+      const canvas = imagePreview;
+      canvas.style.display = "block";
+      const maxW = 480;
+      const scale = Math.min(1, maxW / img.width);
+      canvas.width = img.width * scale;
+      canvas.height = img.height * scale;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const code = jsQR(imageData.data, imageData.width, imageData.height);
+      if (code) {
+        imageStatus.textContent = "";
+        showResult(code.data);
+      } else {
+        imageStatus.textContent = "No se detectó ningún código QR en la imagen.";
+        resultCard.style.display = "none";
+      }
+      URL.revokeObjectURL(img.src);
+    };
+    img.onerror = () => {
+      imageStatus.textContent = "No se pudo leer la imagen seleccionada.";
+    };
+    img.src = URL.createObjectURL(file);
+  });
+
+  // ---- Cámara ----
+  let stream = null;
+  let scanning = false;
+  let scanCanvas = document.createElement("canvas");
+  let scanCtx = scanCanvas.getContext("2d", { willReadFrequently: true });
+
+  async function startCamera() {
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: "environment" } },
+      });
+      video.srcObject = stream;
+      await video.play();
+      cameraToggle.textContent = "Detener cámara";
+      cameraStatus.textContent = "Apunta la cámara al código QR.";
+      scanning = true;
+      requestAnimationFrame(scanFrame);
+    } catch (err) {
+      cameraStatus.textContent =
+        "No se pudo acceder a la cámara (" + err.message + "). Prueba con la pestaña Imagen.";
+    }
+  }
+
+  function stopCamera() {
+    scanning = false;
+    if (stream) {
+      stream.getTracks().forEach((t) => t.stop());
+      stream = null;
+    }
+    cameraToggle.textContent = "Iniciar cámara";
+  }
+
+  function scanFrame() {
+    if (!scanning) return;
+    if (video.readyState === video.HAVE_ENOUGH_DATA) {
+      scanCanvas.width = video.videoWidth;
+      scanCanvas.height = video.videoHeight;
+      scanCtx.drawImage(video, 0, 0, scanCanvas.width, scanCanvas.height);
+      const imageData = scanCtx.getImageData(0, 0, scanCanvas.width, scanCanvas.height);
+      const code = jsQR(imageData.data, imageData.width, imageData.height, {
+        inversionAttempts: "dontInvert",
+      });
+      if (code && code.data) {
+        cameraStatus.textContent = "¡QR detectado!";
+        showResult(code.data);
+        stopCamera();
+        return;
+      }
+    }
+    requestAnimationFrame(scanFrame);
+  }
+
+  cameraToggle.addEventListener("click", () => {
+    if (stream) stopCamera();
+    else startCamera();
+  });
+})();
+</script>
+</body>
+</html>
